@@ -1,0 +1,158 @@
+<div class="advanced-search-container">
+  <!-- Main Search Bar -->
+  <div class="search-bar">
+    <mat-form-field appearance="outline" class="search-field">
+      <mat-label>{{placeholder}}</mat-label>
+      <mat-icon matPrefix>search</mat-icon>
+      <input matInput [formControl]="searchControl" [matAutocomplete]="auto">
+      <button *ngIf="searchControl.value" matSuffix mat-icon-button (click)="searchControl.setValue('')">
+        <mat-icon>clear</mat-icon>
+      </button>
+    </mat-form-field>
+
+    <!-- Autocomplete suggestions -->
+    <mat-autocomplete #auto="matAutocomplete">
+      <mat-option *ngFor="let suggestion of filteredSuggestions" [value]="suggestion">
+        <mat-icon>search</mat-icon>
+        <span class="suggestion-text">{{suggestion}}</span>
+      </mat-option>
+    </mat-autocomplete>
+
+    <!-- Advanced Filters Toggle -->
+    <button *ngIf="showAdvancedFilters" 
+            mat-stroked-button 
+            (click)="advancedFiltersExpanded = !advancedFiltersExpanded"
+            [class.active]="advancedFiltersExpanded || currentFilters.length > 0"
+            class="filters-toggle">
+      <mat-icon>filter_alt</mat-icon>
+      Filters
+      <mat-chip *ngIf="currentFilters.length > 0" class="filter-count">{{currentFilters.length}}</mat-chip>
+    </button>
+
+    <!-- Sort Options -->
+    <button *ngIf="showSortOptions && searchFields.length > 0" 
+            mat-stroked-button 
+            [matMenuTriggerFor]="sortMenu"
+            class="sort-button">
+      <mat-icon>sort</mat-icon>
+      Sort
+      <mat-icon *ngIf="currentSort.field">
+        {{currentSort.direction === 'asc' ? 'arrow_upward' : 'arrow_downward'}}
+      </mat-icon>
+    </button>
+
+    <!-- Clear All Button -->
+    <button *ngIf="searchControl.value || currentFilters.length > 0 || currentSort.field" 
+            mat-button 
+            color="warn" 
+            (click)="clearAllFilters()"
+            class="clear-button">
+      <mat-icon>clear_all</mat-icon>
+      Clear All
+    </button>
+  </div>
+
+  <!-- Sort Menu -->
+  <mat-menu #sortMenu="matMenu">
+    <button mat-menu-item (click)="onSortChange('', 'asc')">
+      <mat-icon>clear</mat-icon>
+      No sorting
+    </button>
+    <mat-divider></mat-divider>
+    <ng-container *ngFor="let field of searchFields">
+      <button mat-menu-item (click)="onSortChange(field.key, 'asc')">
+        <mat-icon>arrow_upward</mat-icon>
+        {{field.label}} (A-Z)
+      </button>
+      <button mat-menu-item (click)="onSortChange(field.key, 'desc')">
+        <mat-icon>arrow_downward</mat-icon>
+        {{field.label}} (Z-A)
+      </button>
+    </ng-container>
+  </mat-menu>
+
+  <!-- Active Filters Display -->
+  <div *ngIf="currentFilters.length > 0" class="active-filters">
+    <div class="filters-header">
+      <span class="filters-label">Active Filters:</span>
+    </div>
+    <div class="filter-chips">
+      <mat-chip-set>
+        <mat-chip *ngFor="let filter of currentFilters; let i = index" 
+                  (removed)="removeFilter(i)"
+                  class="filter-chip">
+          <span class="filter-content">
+            <strong>{{getFieldLabel(filter.field)}}</strong>
+            {{getOperatorLabel(filter.operator, filter.field)}}
+            <em>{{filter.value}}</em>
+            <span *ngIf="filter.value2"> and <em>{{filter.value2}}</em></span>
+          </span>
+          <mat-icon matChipRemove>cancel</mat-icon>
+        </mat-chip>
+      </mat-chip-set>
+    </div>
+  </div>
+
+  <!-- Advanced Filters Panel -->
+  <mat-expansion-panel *ngIf="showAdvancedFilters" 
+                       [expanded]="advancedFiltersExpanded"
+                       class="filters-panel">
+    <mat-expansion-panel-header>
+      <mat-panel-title>
+        <mat-icon>filter_alt</mat-icon>
+        Advanced Filters
+      </mat-panel-title>
+    </mat-expansion-panel-header>
+
+    <div class="filter-form">
+      <div class="filter-row">
+        <!-- Field Selection -->
+        <mat-form-field appearance="outline" class="field-select">
+          <mat-label>Field</mat-label>
+          <mat-select [(value)]="newFilter.field">
+            <mat-option *ngFor="let field of searchFields" [value]="field.key">
+              {{field.label}}
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <!-- Operator Selection -->
+        <mat-form-field appearance="outline" class="operator-select">
+          <mat-label>Condition</mat-label>
+          <mat-select [(value)]="newFilter.operator">
+            <mat-option *ngFor="let operator of getOperatorsForField(newFilter.field)" 
+                        [value]="operator.value">
+              {{operator.label}}
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <!-- Value Input -->
+        <mat-form-field appearance="outline" class="value-input">
+          <mat-label>Value</mat-label>
+          <input matInput [(ngModel)]="newFilter.value" 
+                 [type]="getInputType(newFilter.field)">
+        </mat-form-field>
+
+        <!-- Second Value (for between operator) -->
+        <mat-form-field *ngIf="shouldShowSecondValue(newFilter.operator)" 
+                        appearance="outline" 
+                        class="value-input">
+          <mat-label>To</mat-label>
+          <input matInput [(ngModel)]="newFilter.value2" 
+                 [type]="getInputType(newFilter.field)">
+        </mat-form-field>
+
+        <!-- Add Filter Button -->
+        <button mat-raised-button 
+                color="primary" 
+                (click)="addFilter()"
+                [disabled]="!newFilter.field || !newFilter.value"
+                class="add-filter-btn">
+          <mat-icon>add</mat-icon>
+          Add Filter
+        </button>
+      </div>
+    </div>
+  </mat-expansion-panel>
+</div>

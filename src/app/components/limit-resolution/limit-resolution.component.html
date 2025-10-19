@@ -1,0 +1,149 @@
+<div class="limit-resolution-container">
+  <mat-card>
+    <mat-card-header>
+      <mat-card-title>
+        <mat-icon>account_balance</mat-icon>
+        Billing Limit Resolution
+      </mat-card-title>
+      <mat-card-subtitle>
+        Discover effective billing limits using the 3-tier priority system
+      </mat-card-subtitle>
+    </mat-card-header>
+
+    <mat-card-content>
+      <!-- Priority System Explanation -->
+      <div class="priority-explanation">
+        <h3>3-Tier Priority System</h3>
+        <p>The billing system uses a hierarchical approach to determine effective limits:</p>
+        
+        <table mat-table [dataSource]="priorityData" class="priority-table">
+          <ng-container matColumnDef="scope">
+            <th mat-header-cell *matHeaderCellDef>Scope</th>
+            <td mat-cell *matCellDef="let element">
+              <mat-chip [color]="getScopeChipColor(element.scope)" selected>
+                {{element.scope}}
+              </mat-chip>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="priority">
+            <th mat-header-cell *matHeaderCellDef>Priority</th>
+            <td mat-cell *matCellDef="let element">{{element.priority}}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="description">
+            <th mat-header-cell *matHeaderCellDef>Description</th>
+            <td mat-cell *matCellDef="let element">{{element.description}}</td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+        </table>
+      </div>
+
+      <mat-divider></mat-divider>
+
+      <!-- Search Section -->
+      <div class="search-section">
+        <h3>Search for Effective Limits</h3>
+        
+        <div class="search-form">
+          <mat-form-field appearance="outline">
+            <mat-label>Search Type</mat-label>
+            <mat-select [(value)]="searchType">
+              <mat-option value="worker-email">Worker Email</mat-option>
+              <mat-option value="worker-id">Worker ID</mat-option>
+              <mat-option value="company-name">Company Name</mat-option>
+              <mat-option value="company-id">Company ID</mat-option>
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="search-input">
+            <mat-label>
+              <span *ngIf="searchType === 'worker-email'">Enter worker email</span>
+              <span *ngIf="searchType === 'worker-id'">Enter worker ID</span>
+              <span *ngIf="searchType === 'company-name'">Enter company name</span>
+              <span *ngIf="searchType === 'company-id'">Enter company ID</span>
+            </mat-label>
+            <input matInput [(ngModel)]="searchValue" (keyup.enter)="search()">
+            <mat-icon matSuffix>search</mat-icon>
+          </mat-form-field>
+
+          <button mat-raised-button color="primary" (click)="search()" [disabled]="loading">
+            <mat-icon>search</mat-icon>
+            Search
+          </button>
+        </div>
+
+        <!-- Quick Select -->
+        <div class="quick-select">
+          <div class="quick-select-section">
+            <h4>Quick Select - Companies</h4>
+            <div class="chip-list">
+              <mat-chip 
+                *ngFor="let company of companies" 
+                (click)="selectCompany(company)"
+                class="selectable-chip">
+                {{company.name}} ({{company.billingLimit | currency}})
+              </mat-chip>
+            </div>
+          </div>
+
+          <div class="quick-select-section">
+            <h4>Quick Select - Workers (First 10)</h4>
+            <div class="chip-list">
+              <mat-chip 
+                *ngFor="let worker of workers.slice(0, 10)" 
+                (click)="selectWorker(worker)"
+                class="selectable-chip">
+                {{worker.name}} ({{worker.email}})
+              </mat-chip>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loading -->
+      <div *ngIf="loading" class="loading">
+        <mat-icon class="spinning">refresh</mat-icon>
+        Searching...
+      </div>
+
+      <!-- Error -->
+      <div *ngIf="error" class="error">
+        <mat-icon color="warn">error</mat-icon>
+        {{error}}
+      </div>
+
+      <!-- Results -->
+      <div *ngIf="result" class="result">
+        <h3>Effective Limit Result</h3>
+        <div class="result-card">
+          <div class="result-header">
+            <mat-chip [color]="getScopeChipColor(result.scope)" selected>
+              Priority {{getPriorityLevel(result.scope)}} - {{result.scope}} Level
+            </mat-chip>
+            <div class="limit-amount">
+              {{result.billingLimit | currency}}
+            </div>
+          </div>
+          
+          <div class="result-details">
+            <p><strong>Source:</strong> {{result.identifier}}</p>
+            <p><strong>Explanation:</strong> 
+              <span *ngIf="result.scope === 'Class'">
+                This worker's class has a billing limit, which takes highest priority in the system.
+              </span>
+              <span *ngIf="result.scope === 'Worker'">
+                This worker has an individual billing limit, and either has no class or the class has no limit.
+              </span>
+              <span *ngIf="result.scope === 'Company'">
+                No class or individual worker limit is set, so the company limit serves as the fallback.
+              </span>
+            </p>
+          </div>
+        </div>
+      </div>
+    </mat-card-content>
+  </mat-card>
+</div>
