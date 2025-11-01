@@ -4,6 +4,11 @@ import { map } from 'rxjs/operators';
 import { IHttpClient, HTTP_CLIENT_TOKEN } from '../../core/abstractions/http-client.interface';
 import { ILogger, LOGGER_SERVICE_TOKEN } from '../../core/abstractions/logger.interface';
 import { IConfigurationService, CONFIGURATION_SERVICE_TOKEN } from '../../core/abstractions/configuration.interface';
+import { 
+  WorkerLimitBreakdown, 
+  LimitValidationResult, 
+  PrioritySystemDoc 
+} from '../../shared/types/api.types';
 
 /**
  * Limit result interface for API responses
@@ -44,7 +49,7 @@ export class LimitService {
     @Inject(LOGGER_SERVICE_TOKEN) private logger: ILogger,
     @Inject(CONFIGURATION_SERVICE_TOKEN) private config: IConfigurationService
   ) {
-    this.apiUrl = `${this.config.get<string>('api.baseUrl')}/limit`;
+    this.apiUrl = `${this.config.get<string>('api.baseUrl')}/api/Limit`;
     this.logger.info('LimitService initialized');
   }
 
@@ -134,6 +139,51 @@ export class LimitService {
   getWorkersExceedingLimits(): Observable<EffectiveLimitDetails[]> {
     this.logger.debug('Getting workers exceeding their limits');
     return this.httpClient.get<EffectiveLimitDetails[]>(`${this.apiUrl}/workers/exceeding-limits`);
+  }
+
+  /**
+   * Gets all workers with their limit breakdown
+   * This is more efficient than calling getEffectiveLimitByWorkerId for each worker
+   */
+  getAllWorkersBreakdown(): Observable<WorkerLimitBreakdown[]> {
+    this.logger.debug('Getting all workers limit breakdown');
+    return this.httpClient.get<WorkerLimitBreakdown[]>(`${this.apiUrl}/workers/all/breakdown`);
+  }
+
+  /**
+   * Gets limit breakdown for a specific worker by ID
+   */
+  getWorkerBreakdownById(workerId: number): Observable<WorkerLimitBreakdown> {
+    this.logger.debug(`Getting limit breakdown for worker ID: ${workerId}`);
+    return this.httpClient.get<WorkerLimitBreakdown>(`${this.apiUrl}/worker/id/${workerId}/breakdown`);
+  }
+
+  /**
+   * Gets limit breakdown for a specific worker by email
+   */
+  getWorkerBreakdownByEmail(email: string): Observable<WorkerLimitBreakdown> {
+    this.logger.debug(`Getting limit breakdown for worker email: ${email}`);
+    const encodedEmail = encodeURIComponent(email);
+    return this.httpClient.get<WorkerLimitBreakdown>(`${this.apiUrl}/worker/email/${encodedEmail}/breakdown`);
+  }
+
+  /**
+   * Validates if a proposed billing amount is within worker's effective limit
+   */
+  validateBillingAmountForWorker(workerId: number, amount: number): Observable<LimitValidationResult> {
+    this.logger.debug(`Validating billing amount ${amount} for worker ID: ${workerId}`);
+    return this.httpClient.post<LimitValidationResult>(
+      `${this.apiUrl}/worker/id/${workerId}/validate`,
+      amount
+    );
+  }
+
+  /**
+   * Gets the 3-tier priority system documentation
+   */
+  getPrioritySystemDocumentation(): Observable<PrioritySystemDoc> {
+    this.logger.debug('Getting priority system documentation');
+    return this.httpClient.get<PrioritySystemDoc>(`${this.apiUrl}/priority-system`);
   }
 
   /**

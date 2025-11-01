@@ -138,7 +138,7 @@ import { CompanyDto, WorkerDto, WorkerClassDto } from '../../shared';
           </div>
         </mat-card>
 
-        <mat-card class="stat-card limits-card" routerLink="/limits">
+        <mat-card class="stat-card limits-card" routerLink="/limit-resolution">
           <div class="card-background">
             <mat-icon class="background-icon">account_balance</mat-icon>
           </div>

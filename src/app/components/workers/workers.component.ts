@@ -11,7 +11,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBarModule, MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Subscription } from 'rxjs';
+import { Router } from '@angular/router';
 import { WorkerService, CompanyService, WorkerClassService, SearchService } from '../../services';
+import { LimitService } from '../../infrastructure/services/limit.service';
 import { WorkerDto, CompanyDto, WorkerClassDto, CreateWorkerDto, UpdateWorkerDto } from '../../shared';
 import { SearchCriteria, SearchResult } from '../../services/search.service';
 import { AdvancedSearchComponent, SearchFieldConfig } from '../shared/advanced-search.component';
@@ -108,17 +110,24 @@ import { AdvancedSearchComponent, SearchFieldConfig } from '../shared/advanced-s
               <mat-header-cell *matHeaderCellDef class="header-cell">
                 <div class="header-content">
                   <mat-icon class="column-icon">attach_money</mat-icon>
-                  <span class="column-title">Billing Limit</span>
+                  <span class="column-title">Effective Limit</span>
                 </div>
               </mat-header-cell>
               <mat-cell *matCellDef="let worker" class="data-cell">
-                <div class="limit-badge" *ngIf="worker.billingLimit; else noLimit">
+                <div class="limit-badge" *ngIf="worker.effectiveLimit; else noLimit" 
+                     [matTooltip]="'Source: ' + (worker.effectiveLimitScope || 'Individual') + ' - ' + worker.priorityExplanation">
                   <mat-icon class="limit-icon">payments</mat-icon>
-                  <span class="limit-amount">\${{ worker.billingLimit | number:'1.2-2' }}</span>
+                  <span class="limit-amount">\${{ worker.effectiveLimit | number:'1.2-2' }}</span>
+                  <mat-icon *ngIf="worker.effectiveLimitScope" class="scope-icon" 
+                            [class.from-class]="worker.effectiveLimitScope === 'Class'"
+                            [class.from-worker]="worker.effectiveLimitScope === 'Worker'"
+                            [class.from-company]="worker.effectiveLimitScope === 'Company'">
+                    {{ worker.effectiveLimitScope === 'Class' ? 'category' : worker.effectiveLimitScope === 'Worker' ? 'person' : 'business' }}
+                  </mat-icon>
                 </div>
                 <ng-template #noLimit>
                   <div class="no-limit-badge">
-                    <mat-icon class="no-limit-icon">all_inclusive</mat-icon>
+                    <mat-icon class="no-limit-icon">all_infinite</mat-icon>
                     <span>No Limit</span>
                   </div>
                 </ng-template>
@@ -180,7 +189,10 @@ import { AdvancedSearchComponent, SearchFieldConfig } from '../shared/advanced-s
             </ng-container>
 
             <mat-header-row *matHeaderRowDef="displayedColumns" class="table-header-row"></mat-header-row>
-            <mat-row *matRowDef="let row; columns: displayedColumns;" class="table-data-row"></mat-row>
+            <mat-row *matRowDef="let row; columns: displayedColumns;" 
+                     class="table-data-row clickable-row" 
+                     (click)="navigateToWorkerDetail(row)"
+                     matTooltip="Click to view worker details"></mat-row>
           </mat-table>
         </div>
       </mat-card>
@@ -426,6 +438,26 @@ import { AdvancedSearchComponent, SearchFieldConfig } from '../shared/advanced-s
       font-weight: 700;
     }
 
+    .scope-icon {
+      font-size: 14px;
+      width: 14px;
+      height: 14px;
+      margin-left: 4px;
+      opacity: 0.9;
+    }
+
+    .scope-icon.from-class {
+      color: #fbbf24;
+    }
+
+    .scope-icon.from-worker {
+      color: #60a5fa;
+    }
+
+    .scope-icon.from-company {
+      color: #a78bfa;
+    }
+
     /* Badge Styling */
     .company-badge, .class-badge {
       display: inline-flex;
@@ -508,11 +540,17 @@ import { AdvancedSearchComponent, SearchFieldConfig } from '../shared/advanced-s
     }
 
     .table-data-row {
-      transition: background-color 0.2s;
+      transition: all 0.2s;
     }
 
-    .table-data-row:hover {
-      background-color: var(--neutral-50);
+    .clickable-row {
+      cursor: pointer;
+    }
+
+    .clickable-row:hover {
+      background-color: rgba(59, 130, 246, 0.08) !important;
+      transform: scale(1.01);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     }
 
     .table-data-row:nth-child(even) {
@@ -605,6 +643,8 @@ export class WorkersComponent implements OnInit, OnDestroy {
     private companyService: CompanyService,
     private workerClassService: WorkerClassService,
     private searchService: SearchService,
+    private limitService: LimitService,
+    private router: Router,
     private fb: FormBuilder,
     private snackBar: MatSnackBar
   ) {
@@ -626,9 +666,40 @@ export class WorkersComponent implements OnInit, OnDestroy {
   loadWorkers() {
     this.workerService.getWorkers().subscribe({
       next: (workers) => {
-        this.workers = workers;
-        this.filteredWorkers = workers; // Initialize filtered workers
-        console.log('Loaded workers:', workers);
+        // Get all workers breakdown in one API call (more efficient!)
+        this.limitService.getAllWorkersBreakdown().subscribe({
+          next: (breakdowns) => {
+            // Create a map for quick lookup
+            const breakdownMap = new Map(breakdowns.map(b => [b.workerId, b]));
+            
+            // Merge worker data with breakdown data
+            const workersWithLimits = workers.map(worker => {
+              const breakdown = breakdownMap.get(worker.id);
+              if (breakdown) {
+                return {
+                  ...worker,
+                  effectiveLimit: breakdown.effectiveLimit,
+                  effectiveLimitScope: breakdown.effectiveLimitScope,
+                  effectiveLimitSource: breakdown.effectiveLimitSource,
+                  priorityExplanation: breakdown.priorityExplanation,
+                  workerIndividualLimit: breakdown.workerIndividualLimit,
+                  workerClassLimit: breakdown.workerClassLimit,
+                  companyLimit: breakdown.companyLimit
+                };
+              }
+              return { ...worker, effectiveLimit: worker.billingLimit };
+            });
+            
+            this.workers = workersWithLimits;
+            this.filteredWorkers = workersWithLimits;
+            console.log('Loaded workers with effective limits:', workersWithLimits);
+          },
+          error: (error) => {
+            console.error('Error loading limit breakdowns:', error);
+            this.workers = workers;
+            this.filteredWorkers = workers;
+          }
+        });
       },
       error: (error) => {
         this.snackBar.open('Error loading workers', 'Close', {
@@ -735,6 +806,11 @@ export class WorkersComponent implements OnInit, OnDestroy {
         });
       }
     }
+  }
+
+  navigateToWorkerDetail(worker: WorkerDto) {
+    // Navigate to worker detail page
+    this.router.navigate(['/workers', worker.id]);
   }
 
   deleteWorker(id: number) {

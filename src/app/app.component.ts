@@ -135,18 +135,6 @@ import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
             </a>
             
             <a mat-list-item 
-               routerLink="/limits" 
-               routerLinkActive="active"
-               class="nav-item"
-               (click)="closeSidenavOnMobile()">
-              <div class="nav-item-content">
-                <mat-icon class="nav-icon">account_balance</mat-icon>
-                <span class="nav-text">Billing Limits</span>
-              </div>
-              <div class="nav-indicator"></div>
-            </a>
-            
-            <a mat-list-item 
                routerLink="/limit-resolution" 
                routerLinkActive="active"
                class="nav-item"
