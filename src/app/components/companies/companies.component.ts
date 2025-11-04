@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -11,6 +12,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatSnackBarModule, MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatPaginatorModule } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
 import { CompanyService, SearchService } from '../../services';
 import { CompanyDto, CreateCompanyDto, UpdateCompanyDto } from '../../shared';
 import { SearchCriteria, SearchResult } from '../../services/search.service';
@@ -34,6 +36,7 @@ import { Subject, takeUntil } from 'rxjs';
     MatSnackBarModule,
     MatTooltipModule,
     MatPaginatorModule,
+    MatSelectModule,
     AdvancedSearchComponent
   ],
   template: `
@@ -68,6 +71,20 @@ import { Subject, takeUntil } from 'rxjs';
         
         <div class="table-container">
           <mat-table [dataSource]="filteredCompanies" class="enhanced-table companies-table">
+            <ng-container matColumnDef="id">
+              <mat-header-cell *matHeaderCellDef class="header-cell">
+                <div class="header-content">
+                  <mat-icon class="column-icon">tag</mat-icon>
+                  <span class="column-title">ID</span>
+                </div>
+              </mat-header-cell>
+              <mat-cell *matCellDef="let company" class="data-cell">
+                <div class="id-badge">
+                  #{{ company.id }}
+                </div>
+              </mat-cell>
+            </ng-container>
+
             <ng-container matColumnDef="name">
               <mat-header-cell *matHeaderCellDef class="header-cell">
                 <div class="header-content">
@@ -111,7 +128,10 @@ import { Subject, takeUntil } from 'rxjs';
                 </div>
               </mat-header-cell>
               <mat-cell *matCellDef="let company" class="data-cell">
-                <div class="count-badge">
+                <div class="count-badge" 
+                     [class.clickable]="company.workerCount > 0"
+                     (click)="company.workerCount > 0 && viewCompanyWorkers(company)"
+                     [matTooltip]="company.workerCount > 0 ? 'Click to view workers' : 'No workers'">
                   <mat-icon class="count-icon">person</mat-icon>
                   <span class="count-number">{{ company.workerCount }}</span>
                 </div>
@@ -127,6 +147,12 @@ import { Subject, takeUntil } from 'rxjs';
               </mat-header-cell>
               <mat-cell *matCellDef="let company" class="data-cell actions-cell">
                 <div class="action-buttons">
+                  <button mat-icon-button class="action-btn view-btn" 
+                          (click)="viewCompanyWorkers(company)"
+                          matTooltip="View Workers ({{company.workerCount}})"
+                          [disabled]="company.workerCount === 0">
+                    <mat-icon>groups</mat-icon>
+                  </button>
                   <button mat-icon-button class="action-btn edit-btn" 
                           (click)="editCompany(company)"
                           matTooltip="Edit Company">
@@ -146,13 +172,75 @@ import { Subject, takeUntil } from 'rxjs';
             <mat-row *matRowDef="let row; columns: displayedColumns;" class="table-data-row"></mat-row>
           </mat-table>
           
+          <!-- Pagination Controls -->
+          <div class="pagination-controls" *ngIf="totalPages > 0">
+            <div class="pagination-info">
+              <div class="page-size-selector">
+                <mat-form-field appearance="outline" class="page-size-field">
+                  <mat-label>Items per page</mat-label>
+                  <mat-select [(value)]="pageSize" (selectionChange)="onPageSizeChange()">
+                    <mat-option [value]="10">10</mat-option>
+                    <mat-option [value]="20">20</mat-option>
+                    <mat-option [value]="50">50</mat-option>
+                    <mat-option [value]="100">100</mat-option>
+                  </mat-select>
+                </mat-form-field>
+              </div>
+              <span class="page-info">
+                Page {{ currentPage }} of {{ totalPages }}
+              </span>
+              <span class="total-info">
+                ({{ totalCount }} total companies)
+              </span>
+            </div>
+            
+            <div class="pagination-buttons">
+              <button mat-icon-button 
+                      [disabled]="!hasPreviousPage" 
+                      (click)="goToFirstPage()"
+                      matTooltip="First Page">
+                <mat-icon>first_page</mat-icon>
+              </button>
+              
+              <button mat-icon-button 
+                      [disabled]="!hasPreviousPage" 
+                      (click)="previousPage()"
+                      matTooltip="Previous Page">
+                <mat-icon>chevron_left</mat-icon>
+              </button>
+              
+              <div class="page-numbers">
+                <button mat-button 
+                        *ngFor="let page of getPageNumbers()"
+                        [class.active]="page === currentPage"
+                        (click)="goToPage(page)">
+                  {{ page }}
+                </button>
+              </div>
+              
+              <button mat-icon-button 
+                      [disabled]="!hasNextPage" 
+                      (click)="nextPage()"
+                      matTooltip="Next Page">
+                <mat-icon>chevron_right</mat-icon>
+              </button>
+              
+              <button mat-icon-button 
+                      [disabled]="!hasNextPage" 
+                      (click)="goToLastPage()"
+                      matTooltip="Last Page">
+                <mat-icon>last_page</mat-icon>
+              </button>
+            </div>
+          </div>
+          
           <!-- Search Results Summary -->
-          <div class="search-results-summary">
+          <div class="search-results-summary" *ngIf="totalCount > 0">
             <span class="results-text">
-              Showing {{filteredCompanies.length}} of {{companies.length}} companies
+              Showing {{filteredCompanies.length}} of {{totalCount}} companies
             </span>
-            <span *ngIf="searchResult.totalCount < companies.length" class="filtered-text">
-              (filtered from {{companies.length}} total)
+            <span *ngIf="currentSearchTerm" class="filtered-text">
+              - Search: "{{currentSearchTerm}}"
             </span>
           </div>
         </div>
@@ -348,6 +436,21 @@ import { Subject, takeUntil } from 'rxjs';
       text-decoration: underline;
     }
 
+    /* ID Badge Styling */
+    .id-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+      color: white;
+      font-weight: 700;
+      font-size: 0.875rem;
+      font-family: 'Courier New', monospace;
+      letter-spacing: 0.5px;
+      box-shadow: 0 2px 4px rgba(99, 102, 241, 0.2);
+    }
+
     /* Limit Badge Styling */
     .limit-badge {
       display: inline-flex;
@@ -395,6 +498,17 @@ import { Subject, takeUntil } from 'rxjs';
       color: white;
       font-weight: 600;
       box-shadow: 0 2px 4px rgba(245, 158, 11, 0.2);
+      transition: all 0.2s;
+    }
+
+    .count-badge.clickable {
+      cursor: pointer;
+    }
+
+    .count-badge.clickable:hover {
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
     }
 
     .count-icon {
@@ -430,6 +544,21 @@ import { Subject, takeUntil } from 'rxjs';
       height: 36px;
       border-radius: 8px;
       transition: all 0.2s;
+    }
+
+    .view-btn {
+      color: #2563eb;
+      background: rgba(37, 99, 235, 0.1);
+    }
+
+    .view-btn:hover:not(:disabled) {
+      background: rgba(37, 99, 235, 0.2);
+      transform: translateY(-1px);
+    }
+
+    .view-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
     }
 
     .edit-btn {
@@ -523,12 +652,98 @@ import { Subject, takeUntil } from 'rxjs';
         max-width: 150px;
       }
     }
+
+    /* Pagination Controls */
+    .pagination-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      border-top: 1px solid var(--neutral-200);
+      background: var(--neutral-50);
+      border-radius: 0 0 16px 16px;
+    }
+
+    .pagination-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .page-size-selector {
+      display: flex;
+      align-items: center;
+    }
+
+    .page-size-field {
+      width: 120px;
+      font-size: 0.875rem;
+    }
+
+    .page-size-field ::ng-deep .mat-mdc-form-field-infix {
+      padding: 8px 0;
+      min-height: 40px;
+    }
+
+    .page-size-field ::ng-deep .mat-mdc-text-field-wrapper {
+      padding: 0 8px;
+    }
+
+    .page-info {
+      font-weight: 600;
+      color: var(--primary-600);
+      font-size: 0.95rem;
+    }
+
+    .total-info {
+      color: var(--neutral-500);
+      font-size: 0.875rem;
+    }
+
+    .pagination-buttons {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pagination-buttons button {
+      min-width: 40px;
+      height: 40px;
+    }
+
+    .pagination-buttons button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .page-numbers {
+      display: flex;
+      gap: 4px;
+      margin: 0 8px;
+    }
+
+    .page-numbers button {
+      min-width: 40px;
+      font-weight: 500;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+
+    .page-numbers button.active {
+      background: var(--primary-600);
+      color: white;
+    }
+
+    .page-numbers button:not(.active):hover {
+      background: var(--primary-100);
+      color: var(--primary-700);
+    }
   `]
 })
 export class CompaniesComponent implements OnInit, OnDestroy {
   companies: CompanyDto[] = [];
   filteredCompanies: CompanyDto[] = [];
-  displayedColumns: string[] = ['name', 'billingLimit', 'workerCount', 'actions'];
+  displayedColumns: string[] = ['id', 'name', 'billingLimit', 'workerCount', 'actions'];
   showForm = false;
   editingCompany: CompanyDto | null = null;
   companyForm: FormGroup;
@@ -550,11 +765,23 @@ export class CompaniesComponent implements OnInit, OnDestroy {
     hasPreviousPage: false
   };
   
+  // Pagination state
+  currentPage = 1;
+  pageSize = 20;
+  totalPages = 0;
+  totalCount = 0;
+  hasNextPage = false;
+  hasPreviousPage = false;
+  
+  // Server-side search
+  currentSearchTerm = '';
+  
   private destroy$ = new Subject<void>();
 
   constructor(
     private companyService: CompanyService,
     private searchService: SearchService,
+    private router: Router,
     private fb: FormBuilder,
     private snackBar: MatSnackBar
   ) {
@@ -574,13 +801,27 @@ export class CompaniesComponent implements OnInit, OnDestroy {
   }
 
   loadCompanies() {
-    this.companyService.getCompanies().subscribe({
-      next: (companies) => {
-        this.companies = companies;
-        this.filteredCompanies = companies;
+    // Use paginated endpoint with current page and search term (server-side search)
+    const searchParam = this.currentSearchTerm.trim() || undefined;
+    this.companyService.getCompaniesPaginated(this.currentPage, this.pageSize, searchParam).subscribe({
+      next: (result) => {
+        this.companies = result.data;
+        this.filteredCompanies = result.data;
+        
+        // Update pagination state
+        this.totalPages = result.totalPages;
+        this.totalCount = result.totalCount;
+        this.hasNextPage = result.hasNextPage;
+        this.hasPreviousPage = result.hasPreviousPage;
+        
+        // Update search suggestions based on loaded data
         this.updateSearchSuggestions();
-        this.performSearch({ searchTerm: '', filters: [], sortField: '', sortDirection: 'asc', page: 1, pageSize: 10 });
-        console.log('Loaded companies:', companies);
+        
+        console.log('Loaded companies:', result.data);
+        console.log(`Page ${result.pageNumber} of ${result.totalPages}, Total: ${result.totalCount}`);
+        if (searchParam) {
+          console.log(`Search: "${searchParam}" - Found ${result.totalCount} results`);
+        }
       },
       error: (error) => {
         this.snackBar.open('Error loading companies', 'Close', {
@@ -590,6 +831,12 @@ export class CompaniesComponent implements OnInit, OnDestroy {
         console.error('Error loading companies:', error);
       }
     });
+  }
+
+  onPageSizeChange() {
+    // Reset to first page when changing page size
+    this.currentPage = 1;
+    this.loadCompanies();
   }
 
   // Search functionality methods
@@ -602,17 +849,12 @@ export class CompaniesComponent implements OnInit, OnDestroy {
   }
 
   private performSearch(criteria: SearchCriteria) {
-    const searchableFields = this.searchFields
-      .filter(field => field.searchable)
-      .map(field => field.key);
+    // Update search term and reset to first page for server-side search
+    this.currentSearchTerm = criteria.searchTerm;
+    this.currentPage = 1;
     
-    this.searchResult = this.searchService.performClientSearch(
-      this.companies,
-      searchableFields,
-      criteria
-    );
-    
-    this.filteredCompanies = this.searchResult.data;
+    // Reload data from backend with search filter
+    this.loadCompanies();
   }
 
   private updateSearchSuggestions(searchTerm?: string) {
@@ -631,6 +873,13 @@ export class CompaniesComponent implements OnInit, OnDestroy {
     this.showForm = true;
     this.editingCompany = null;
     this.companyForm.reset();
+  }
+
+  viewCompanyWorkers(company: CompanyDto) {
+    // Navigate to workers page with company filter
+    this.router.navigate(['/workers'], {
+      queryParams: { companyId: company.id, companyName: company.name }
+    });
   }
 
   editCompany(company: CompanyDto) {
@@ -715,5 +964,59 @@ export class CompaniesComponent implements OnInit, OnDestroy {
         }
       });
     }
+  }
+
+  // Pagination methods
+  nextPage() {
+    if (this.hasNextPage) {
+      this.currentPage++;
+      this.loadCompanies();
+    }
+  }
+
+  previousPage() {
+    if (this.hasPreviousPage) {
+      this.currentPage--;
+      this.loadCompanies();
+    }
+  }
+
+  goToPage(page: number) {
+    if (page >= 1 && page <= this.totalPages) {
+      this.currentPage = page;
+      this.loadCompanies();
+    }
+  }
+
+  goToFirstPage() {
+    this.currentPage = 1;
+    this.loadCompanies();
+  }
+
+  goToLastPage() {
+    this.currentPage = this.totalPages;
+    this.loadCompanies();
+  }
+
+  getPageNumbers(): number[] {
+    const pages: number[] = [];
+    const maxVisible = 5;
+    
+    if (this.totalPages <= maxVisible) {
+      // Show all pages if total is less than max visible
+      for (let i = 1; i <= this.totalPages; i++) {
+        pages.push(i);
+      }
+    } else {
+      // Show current page with 2 pages before and after
+      const start = Math.max(1, this.currentPage - 2);
+      const end = Math.min(this.totalPages, this.currentPage + 2);
+      
+      for (let i = start; i <= end; i++) {
+        pages.push(i);
+      }
+    }
+    
+    return pages;
   }
 }

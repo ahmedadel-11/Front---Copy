@@ -13,23 +13,35 @@ export class CompanyService {
   constructor(private http: HttpClient) {}
 
   /**
-   * Get all companies (supports optional pagination)
-   * @param pageNumber - Optional page number (default: 1)
-   * @param pageSize - Optional page size (default: 20)
-   * @param paginated - If true, returns PaginatedResult, otherwise returns array
+   * Get all companies (unpaginated)
+   * Uses: GET /api/companies
    */
-  getCompanies(pageNumber?: number, pageSize?: number): Observable<CompanyDto[]>;
-  getCompanies(pageNumber: number, pageSize: number, paginated: true): Observable<PaginatedResult<CompanyDto>>;
-  getCompanies(pageNumber?: number, pageSize?: number, paginated?: boolean): Observable<CompanyDto[] | PaginatedResult<CompanyDto>> {
-    if (pageNumber !== undefined && pageSize !== undefined && paginated) {
-      const params = new HttpParams()
-        .set('pageNumber', pageNumber.toString())
-        .set('pageSize', pageSize.toString());
-      
-      return this.http.get<PaginatedResult<CompanyDto>>(this.apiUrl, { params });
-    }
-    
+  getCompanies(): Observable<CompanyDto[]> {
     return this.http.get<CompanyDto[]>(this.apiUrl);
+  }
+
+  /**
+   * Get companies with pagination and optional search
+   * Uses: GET /api/companies/paginated
+   * 
+   * @param pageNumber - Page number (default: 1, min: 1)
+   * @param pageSize - Items per page (default: 20, min: 1, max: 200)
+   * @param search - Optional search term to filter by company name (partial match)
+   */
+  getCompaniesPaginated(
+    pageNumber: number = 1,
+    pageSize: number = 20,
+    search?: string
+  ): Observable<PaginatedResult<CompanyDto>> {
+    let params = new HttpParams()
+      .set('pageNumber', pageNumber.toString())
+      .set('pageSize', pageSize.toString());
+
+    if (search) {
+      params = params.set('search', search);
+    }
+
+    return this.http.get<PaginatedResult<CompanyDto>>(`${this.apiUrl}/paginated`, { params });
   }
 
   getCompany(id: number): Observable<CompanyDto> {

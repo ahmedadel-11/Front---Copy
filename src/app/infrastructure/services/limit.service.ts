@@ -49,7 +49,7 @@ export class LimitService {
     @Inject(LOGGER_SERVICE_TOKEN) private logger: ILogger,
     @Inject(CONFIGURATION_SERVICE_TOKEN) private config: IConfigurationService
   ) {
-    this.apiUrl = `${this.config.get<string>('api.baseUrl')}/api/Limit`;
+    this.apiUrl = `${this.config.get<string>('api.baseUrl')}/api/limit`;
     this.logger.info('LimitService initialized');
   }
 
