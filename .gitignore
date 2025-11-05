@@ -1,3 +1,4 @@
-node_modules
-.angular/cache/
+# Angular and Node build files
+.angular/
 dist/
+node_modules/
